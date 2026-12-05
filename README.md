@@ -1,4 +1,4 @@
-# Simple Clipboard
+# v4v-clipboard
 
 A menu-bar clipboard manager for macOS. It keeps a stack of copies, puts nine of them on numbered slots, and can store passwords in the Keychain.
 
