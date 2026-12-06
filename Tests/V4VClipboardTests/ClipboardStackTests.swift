@@ -268,6 +268,28 @@ final class ClipboardStackTests: XCTestCase {
         XCTAssertEqual(stack.item(inSlot: 7)?.id, clip.id)
     }
 
+    func testSearchMatchesTextFilesAndLabelsAcrossSlots() {
+        let long = "prefix \(String(repeating: "x", count: 200)) unique-needle"
+        var stack = ClipboardStack(maxUnlocked: 5)
+        _ = stack.insertUnlocked(text(long))
+        stack.insertLocked(password("Bank login"))
+        var files = Clip(kind: .files, filePaths: ["/Users/bol/Documents/report.pdf"])
+        files.slot = nil
+        stack.items.append(files)
+        var image = Clip(kind: .image, imageHash: "abc")
+        image.slot = nil
+        stack.items.append(image)
+
+        let hits = stack.items.filter { $0.matchesSearch("unique-needle") }
+        XCTAssertEqual(hits.count, 1)
+        XCTAssertEqual(hits.first?.text, long)
+        XCTAssertEqual(stack.items.filter { $0.matchesSearch("bank") }.map(\.passwordLabel), ["Bank login"])
+        XCTAssertEqual(stack.items.filter { $0.matchesSearch("report.pdf") }.count, 1)
+        XCTAssertEqual(stack.items.filter { $0.matchesSearch("image") }.map(\.kind), [.image])
+        XCTAssertTrue(stack.items.allSatisfy { $0.matchesSearch("  ") })
+        XCTAssertTrue(text("hello\nworld").matchesSearch("hello world"))
+    }
+
     func testPasswordLabelNormalize() {
         XCTAssertEqual(PasswordLabel.normalize("  "), "Password")
         XCTAssertEqual(PasswordLabel.normalize("  Mail  "), "Mail")

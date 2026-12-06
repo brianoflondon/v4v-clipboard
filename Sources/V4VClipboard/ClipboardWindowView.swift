@@ -4,6 +4,11 @@ import SwiftUI
 
 struct ClipboardWindowView: View {
     @ObservedObject private var model = AppModel.shared
+    @State private var searchText = ""
+
+    private var searchQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,34 +100,68 @@ struct ClipboardWindowView: View {
     private var stackList: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if model.stack.items.isEmpty {
-                    emptyState
-                }
-                ForEach(1...9, id: \.self) { number in
-                    slotRow(number)
-                    if number < 9 || !model.stack.olderItems.isEmpty {
-                        Divider().padding(.leading, 32)
-                    }
-                }
-                if !model.stack.olderItems.isEmpty {
-                    Text("Older")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 6)
-                        .padding(.bottom, 2)
-                    ForEach(Array(model.stack.olderItems.enumerated()), id: \.element.id) { index, clip in
-                        ClipRow(clip: clip)
-                        if index < model.stack.olderItems.count - 1 {
-                            Divider().padding(.leading, 32)
-                        }
-                    }
+                if searchQuery.isEmpty {
+                    fullList
+                } else {
+                    searchResults
                 }
             }
             .padding(.vertical, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var fullList: some View {
+        if model.stack.items.isEmpty {
+            emptyState
+        }
+        ForEach(1...9, id: \.self) { number in
+            slotRow(number)
+            if number < 9 || !model.stack.olderItems.isEmpty {
+                Divider().padding(.leading, 32)
+            }
+        }
+        if !model.stack.olderItems.isEmpty {
+            Text("Older")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+            ForEach(Array(model.stack.olderItems.enumerated()), id: \.element.id) { index, clip in
+                ClipRow(clip: clip)
+                if index < model.stack.olderItems.count - 1 {
+                    Divider().padding(.leading, 32)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        let matches = matchingClips
+        if matches.isEmpty {
+            Text("No matches.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+        } else {
+            ForEach(Array(matches.enumerated()), id: \.element.id) { index, clip in
+                ClipRow(clip: clip)
+                if index < matches.count - 1 {
+                    Divider().padding(.leading, 32)
+                }
+            }
+        }
+    }
+
+    private var matchingClips: [Clip] {
+        let query = searchQuery
+        let slotted = (1...9).compactMap { model.stack.item(inSlot: $0) }
+        return (slotted + model.stack.olderItems).filter { $0.matchesSearch(query) }
     }
 
     private var emptyState: some View {
@@ -192,13 +231,34 @@ struct ClipboardWindowView: View {
                 .fixedSize()
                 .help("Open at Login and Quit")
             }
-            Text("Click a row to copy it. Drag an edge to resize.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            searchField
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Search", text: $searchText)
+                .textFieldStyle(.plain)
+                .font(.callout)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        .help("Search every copy, including older history")
     }
 }
 

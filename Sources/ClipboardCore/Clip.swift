@@ -66,6 +66,36 @@ public struct Clip: Identifiable, Equatable, Codable {
         }
     }
 
+    /// Case-insensitive match across the whole copy: text, file names and paths, and password labels.
+    public func matchesSearch(_ query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return true }
+        if contains(needle, in: listPreview) { return true }
+        if let text, contains(needle, in: text) { return true }
+        if let passwordLabel, contains(needle, in: passwordLabel) { return true }
+        if let filePaths {
+            for path in filePaths where contains(needle, in: path) || contains(needle, in: URL(fileURLWithPath: path).lastPathComponent) {
+                return true
+            }
+        }
+        switch kind {
+        case .image:
+            return contains(needle, in: "image")
+        case .files:
+            return contains(needle, in: "files")
+        case .password:
+            return contains(needle, in: "password")
+        case .text:
+            return false
+        }
+    }
+
+    private func contains(_ needle: String, in haystack: String) -> Bool {
+        if haystack.localizedStandardContains(needle) { return true }
+        let collapsed = haystack.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return collapsed != haystack && collapsed.localizedStandardContains(needle)
+    }
+
     public var listPreview: String {
         switch kind {
         case .text:
