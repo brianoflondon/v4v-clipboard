@@ -13,7 +13,7 @@ struct KeychainError: Error {
 }
 
 final class KeychainPasswords {
-    private let service = "com.bol.simpleclipboard.password"
+    private let service = "com.bol.v4vclipboard.password"
 
     func save(account: String, secret: String, label: String) throws {
         let data = Data(secret.utf8)
@@ -24,7 +24,7 @@ final class KeychainPasswords {
         ]
         let values: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrLabel as String: "Simple Clipboard: \(label)",
+            kSecAttrLabel as String: "v4v-clipboard: \(label)",
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked
         ]
         let existing = SecItemCopyMatching(query as CFDictionary, nil)

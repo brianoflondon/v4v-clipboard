@@ -6,6 +6,12 @@ import Foundation
 import os
 import ServiceManagement
 
+struct TextEditRequest: Identifiable {
+    let id: UUID
+    var rich: Bool
+    var initial: NSAttributedString
+}
+
 struct EditorRequest: Identifiable {
     enum Mode {
         case create
@@ -23,7 +29,7 @@ struct EditorRequest: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
     static let passwordClipboardSeconds = 45
-    static let showNotification = Notification.Name("com.bol.simpleclipboard.show")
+    static let showNotification = Notification.Name("com.bol.v4vclipboard.show")
 
     @Published var stack = ClipboardStack()
     @Published var accessibilityTrusted = false
@@ -38,8 +44,11 @@ final class AppModel: ObservableObject {
     @Published var pendingDeleteID: UUID?
     @Published var confirmClearUnlocked = false
     @Published var windowOpacity = 1.0
+    @Published var keepOnTop = false
     @Published var copyOnHover = false
+    @Published var pasteAsPlainText = false
     @Published var showingSettings = false
+    @Published var textEditor: TextEditRequest?
 
     let storage = ClipStorage()
     let keychain = KeychainPasswords()
@@ -55,9 +64,11 @@ final class AppModel: ObservableObject {
     private var flashToken = UUID()
     private var clearTask: Task<Void, Never>?
     private var thumbnails: [UUID: NSImage] = [:]
-    private let logger = Logger(subsystem: "com.bol.simpleclipboard", category: "app")
+    private let logger = Logger(subsystem: "com.bol.v4vclipboard", category: "app")
     private static let opacityKey = "windowOpacity"
+    private static let keepOnTopKey = "keepOnTop"
     private static let hoverKey = "copyOnHover"
+    private static let plainTextKey = "pasteAsPlainText"
 
     private init() {}
 
@@ -73,7 +84,7 @@ final class AppModel: ObservableObject {
             return
         }
 
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.setActivationPolicy(.regular)
         stack = storage.loadSnapshot()
         observeShowRequests()
         monitor.onChange = { [weak self] result in
@@ -94,6 +105,7 @@ final class AppModel: ObservableObject {
         loadSettings()
         panel = PanelController()
         panel?.setOpacity(windowOpacity)
+        panel?.setKeepsOnTop(keepOnTop)
         refreshLoginItem()
         refreshShortcuts()
         if !UserDefaults.standard.bool(forKey: "hasLaunchedBefore") || !hotkeysReady {
@@ -128,9 +140,20 @@ final class AppModel: ObservableObject {
         panel?.setOpacity(clamped)
     }
 
+    func setKeepOnTop(_ enabled: Bool) {
+        keepOnTop = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.keepOnTopKey)
+        panel?.setKeepsOnTop(enabled)
+    }
+
     func setCopyOnHover(_ enabled: Bool) {
         copyOnHover = enabled
         UserDefaults.standard.set(enabled, forKey: Self.hoverKey)
+    }
+
+    func setPasteAsPlainText(_ enabled: Bool) {
+        pasteAsPlainText = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.plainTextKey)
     }
 
     func copySlot(_ index: Int) {
@@ -145,11 +168,13 @@ final class AppModel: ObservableObject {
         setStatus("Moved to slot \(slot).")
     }
 
-    func copy(id: UUID, announced: Bool = true) {
+    /// `plain` overrides the paste-text setting for this copy. Nil follows the setting.
+    func copy(id: UUID, plain: Bool? = nil) {
         guard let clip = stack.items.first(where: { $0.id == id }) else { return }
+        let asPlain = plain ?? pasteAsPlainText
         switch clip.kind {
         case .password:
-            copyPassword(clip, announced: announced)
+            copyPassword(clip)
         case .image:
             guard let image = storage.imageData(filename: clip.imageFilename) else {
                 setStatus("That image file is missing.")
@@ -158,20 +183,73 @@ final class AppModel: ObservableObject {
             }
             PasteboardIO.write(clip, image: image, rtf: nil)
             monitor.noteOwnChange()
-            noteCopied(id, message: "Copied", announced: announced)
+            noteCopied(id)
         case .text:
+            let formatted = !asPlain && storage.hasRTF(id: clip.id)
             PasteboardIO.write(
                 clip,
-                image: storage.imageData(filename: clip.imageFilename),
-                rtf: storage.rtfData(id: clip.id)
+                image: formatted ? storage.imageData(filename: clip.imageFilename) : nil,
+                rtf: formatted ? storage.rtfData(id: clip.id) : nil,
+                plainText: !formatted
             )
             monitor.noteOwnChange()
-            noteCopied(id, message: "Copied", announced: announced)
+            noteCopied(id)
         case .files:
             PasteboardIO.write(clip, image: nil, rtf: nil)
             monitor.noteOwnChange()
-            noteCopied(id, message: "Copied", announced: announced)
+            noteCopied(id)
         }
+    }
+
+    func hasRichText(id: UUID) -> Bool {
+        storage.hasRTF(id: id)
+    }
+
+    func beginEditText(id: UUID) {
+        guard let clip = stack.items.first(where: { $0.id == id }), clip.kind == .text else { return }
+        let rich = storage.hasRTF(id: id)
+        let initial: NSAttributedString
+        if let rtf = storage.rtfData(id: id),
+           let formatted = NSAttributedString(rtf: rtf, documentAttributes: nil) {
+            initial = formatted
+        } else {
+            initial = NSAttributedString(
+                string: clip.text ?? "",
+                attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
+            )
+        }
+        textEditor = TextEditRequest(id: id, rich: rich, initial: initial)
+        panel?.makeKeyForEditing()
+    }
+
+    func saveTextEdit(id: UUID, attributed: NSAttributedString) {
+        let plain = attributed.string
+        guard !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            setStatus("The text is empty. Delete the row instead.")
+            return
+        }
+        guard plain.count <= PasteboardIO.maxTextCharacters else {
+            setStatus("That text is too long to keep.")
+            return
+        }
+        let wasRich = textEditor?.rich == true
+        var trial = stack
+        trial.updateText(id: id, text: plain)
+        commit(trial)
+        let range = NSRange(location: 0, length: attributed.length)
+        if (wasRich || PasteboardIO.hasFormatting(attributed)),
+           let rtf = attributed.rtf(from: range),
+           !rtf.isEmpty {
+            try? storage.saveRTF(rtf, id: id)
+        } else {
+            storage.removeRTF(id: id)
+        }
+        textEditor = nil
+        setStatus("Text updated.")
+    }
+
+    func cancelTextEdit() {
+        textEditor = nil
     }
 
     func toggleLock(id: UUID) {
@@ -272,7 +350,7 @@ final class AppModel: ObservableObject {
         let state = SMAppService.mainApp.status
         openAtLogin = state == .enabled
         if enabled && state == .requiresApproval {
-            setStatus("Approve Simple Clipboard in System Settings, General, Login Items.")
+            setStatus("Approve v4v-clipboard in System Settings, General, Login Items.")
         }
     }
 
@@ -359,7 +437,7 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    private func copyPassword(_ clip: Clip, announced: Bool) {
+    private func copyPassword(_ clip: Clip) {
         let secret: String
         do {
             secret = try keychain.load(account: clip.id.uuidString)
@@ -375,12 +453,7 @@ final class AppModel: ObservableObject {
         PasteboardIO.writePassword(secret)
         monitor.noteOwnChange()
         schedulePasswordClear(secret)
-        noteCopied(
-            clip.id,
-            message: "Password copied. It leaves the clipboard in \(Self.passwordClipboardSeconds) seconds.",
-            seconds: Double(Self.passwordClipboardSeconds),
-            announced: announced
-        )
+        noteCopied(clip.id)
     }
 
     private func schedulePasswordClear(_ secret: String) {
@@ -391,22 +464,30 @@ final class AppModel: ObservableObject {
             if NSPasteboard.general.string(forType: .string) == secret {
                 NSPasteboard.general.clearContents()
                 monitor.noteOwnChange()
-                setStatus("Password cleared from the clipboard.")
             }
         }
     }
 
-    private func noteCopied(_ id: UUID, message: String, seconds: Double = 2, announced: Bool = true) {
-        copiedID = id
-        if announced {
-            setStatus(message, seconds: seconds)
-        }
+    private func noteCopied(_ id: UUID) {
         let token = UUID()
         flashToken = token
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            guard flashToken == token else { return }
+        if copiedID == id {
             copiedID = nil
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                guard flashToken == token else { return }
+                copiedID = id
+                try? await Task.sleep(nanoseconds: 480_000_000)
+                guard flashToken == token else { return }
+                copiedID = nil
+            }
+        } else {
+            copiedID = id
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 520_000_000)
+                guard flashToken == token else { return }
+                copiedID = nil
+            }
         }
     }
 
@@ -454,6 +535,9 @@ final class AppModel: ObservableObject {
         case .ignored:
             return
         case .promoted:
+            if let rtf, let kept = trial.items.first(where: { !$0.locked && $0.matchesContent(of: clip) }) {
+                try? storage.saveRTF(rtf, id: kept.id)
+            }
             commit(trial)
             logger.info("Moved an existing \(kindName, privacy: .public) copy into an open slot")
         case .inserted:
@@ -503,7 +587,9 @@ final class AppModel: ObservableObject {
         if UserDefaults.standard.object(forKey: Self.opacityKey) != nil {
             windowOpacity = min(1, max(0.4, UserDefaults.standard.double(forKey: Self.opacityKey)))
         }
+        keepOnTop = UserDefaults.standard.bool(forKey: Self.keepOnTopKey)
         copyOnHover = UserDefaults.standard.bool(forKey: Self.hoverKey)
+        pasteAsPlainText = UserDefaults.standard.bool(forKey: Self.plainTextKey)
     }
 
     private func refreshLoginItem() {

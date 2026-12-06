@@ -10,7 +10,7 @@ final class ClipStorage {
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        root = base.appendingPathComponent("SimpleClipboard", isDirectory: true)
+        root = base.appendingPathComponent("v4v-clipboard", isDirectory: true)
         images = root.appendingPathComponent("images", isDirectory: true)
         richText = root.appendingPathComponent("richtext", isDirectory: true)
         snapshotURL = root.appendingPathComponent("stack.json")
@@ -40,6 +40,14 @@ final class ClipStorage {
         let url = rtfURL(id: id)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return try? Data(contentsOf: url)
+    }
+
+    func hasRTF(id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: rtfURL(id: id).path)
+    }
+
+    func removeRTF(id: UUID) {
+        try? FileManager.default.removeItem(at: rtfURL(id: id))
     }
 
     func removeResources(id: UUID) {

@@ -257,6 +257,17 @@ final class ClipboardStackTests: XCTestCase {
         }
     }
 
+    func testUpdateTextKeepsSlotAndLock() {
+        var clip = text("old")
+        clip.slot = 7
+        clip.locked = true
+        var stack = ClipboardStack(items: [clip])
+        stack.updateText(id: clip.id, text: "edited")
+        XCTAssertEqual(stack.item(inSlot: 7)?.text, "edited")
+        XCTAssertEqual(stack.item(inSlot: 7)?.locked, true)
+        XCTAssertEqual(stack.item(inSlot: 7)?.id, clip.id)
+    }
+
     func testPasswordLabelNormalize() {
         XCTAssertEqual(PasswordLabel.normalize("  "), "Password")
         XCTAssertEqual(PasswordLabel.normalize("  Mail  "), "Mail")

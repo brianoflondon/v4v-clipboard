@@ -132,6 +132,12 @@ public struct ClipboardStack: Equatable {
         return items[index]
     }
 
+    public mutating func updateText(id: UUID, text: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard items[index].kind == .text else { return }
+        items[index].text = text
+    }
+
     public mutating func updatePasswordLabel(id: UUID, label: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         guard items[index].kind == .password else { return }

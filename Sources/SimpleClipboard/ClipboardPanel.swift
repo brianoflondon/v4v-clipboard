@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class ClipboardPanel: NSPanel {
+final class ClipboardPanel: NSWindow {
     var onCancel: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeMain: Bool { true }
 
     override func cancelOperation(_ sender: Any?) {
         onCancel?()
@@ -25,22 +25,19 @@ final class ClipboardPanel: NSPanel {
 @MainActor
 final class PanelController: NSObject, NSWindowDelegate {
     let panel: ClipboardPanel
-    private let autosaveName = "SimpleClipboardPanel.v4"
+    private let autosaveName = "v4v-clipboard.v1"
 
     override init() {
         panel = ClipboardPanel(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 400),
-            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         super.init()
-        panel.title = "Clipboard"
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = true
+        panel.title = "v4v-clipboard"
+        panel.level = .normal
+        panel.collectionBehavior = [.managed, .participatesInCycle]
         panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
@@ -60,6 +57,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.setFrameAutosaveName(autosaveName)
     }
 
+    func setKeepsOnTop(_ enabled: Bool) {
+        panel.level = enabled ? .floating : .normal
+    }
+
     func setOpacity(_ value: Double) {
         let clamped = min(1, max(0.4, value))
         panel.alphaValue = CGFloat(clamped)
@@ -75,7 +76,11 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        panel.orderFrontRegardless()
+        if panel.isMiniaturized {
+            panel.deminiaturize(nil)
+        }
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
         AppModel.shared.windowVisible = true
     }
 
@@ -97,18 +102,6 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     private func restoreFrame() {
         if panel.setFrameUsingName(autosaveName) {
-            return
-        }
-        if panel.setFrameUsingName("SimpleClipboardPanel.v3")
-            || panel.setFrameUsingName("SimpleClipboardPanel.v2") {
-            var frame = panel.frame
-            let width: CGFloat = 320
-            let height: CGFloat = 400
-            frame.origin.x += frame.width - width
-            frame.origin.y += frame.height - height
-            frame.size.width = width
-            frame.size.height = height
-            panel.setFrame(frame, display: false)
             return
         }
         placeAtTopRight()

@@ -31,6 +31,9 @@ struct ClipboardWindowView: View {
         .sheet(isPresented: $model.showingSettings) {
             SettingsView()
         }
+        .sheet(item: $model.textEditor) { request in
+            TextEditSheet(request: request)
+        }
         .confirmationDialog(
             "Delete this password?",
             isPresented: deletePresented,
@@ -76,7 +79,7 @@ struct ClipboardWindowView: View {
             Text(model.hotkeyProblem ?? "Control-0 through Control-9 are not active yet.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Turn on Simple Clipboard in Input Monitoring. If it is already on, turn it off and on again, then click the button below.")
+            Text("Turn on v4v-clipboard in Input Monitoring. If it is already on, turn it off and on again, then click the button below.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -179,7 +182,7 @@ struct ClipboardWindowView: View {
                         get: { model.openAtLogin },
                         set: { model.setOpenAtLogin($0) }
                     ))
-                    Button("Quit Simple Clipboard") {
+                    Button("Quit v4v-clipboard") {
                         NSApp.terminate(nil)
                     }
                 } label: {
@@ -258,6 +261,7 @@ private struct ClipRow: View {
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(rowFill)
+                .animation(.easeInOut(duration: 0.2), value: model.copiedID == clip.id)
         )
         .onHover { inside in
             hovering = inside
@@ -267,11 +271,17 @@ private struct ClipRow: View {
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 guard !Task.isCancelled else { return }
-                model.copy(id: id, announced: false)
+                model.copy(id: id)
             }
         }
         .contextMenu {
             Button("Copy") { model.copy(id: clip.id) }
+            if clip.kind == .text {
+                Button("Copy as Plain Text") { model.copy(id: clip.id, plain: true) }
+                Button("Copy with Formatting") { model.copy(id: clip.id, plain: false) }
+                    .disabled(!model.hasRichText(id: clip.id))
+                Button("Edit Text") { model.beginEditText(id: clip.id) }
+            }
             Button(clip.locked ? "Unlock" : "Lock") { model.toggleLock(id: clip.id) }
             Menu("Move to Slot") {
                 moveMenuItems
@@ -295,7 +305,7 @@ private struct ClipRow: View {
 
     private var rowFill: Color {
         if model.copiedID == clip.id {
-            return Color.accentColor.opacity(0.16)
+            return Color.green.opacity(0.22)
         }
         if hovering {
             return Color.primary.opacity(0.05)
@@ -331,6 +341,7 @@ private struct ClipRow: View {
                 Image(systemName: iconName)
                     .frame(width: 14, height: 16)
                     .foregroundStyle(.secondary)
+                    .help(model.hasRichText(id: clip.id) ? "Formatted text" : "Plain text")
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(clip.listPreview)
@@ -344,10 +355,15 @@ private struct ClipRow: View {
                         .lineLimit(1)
                         .privacySensitive()
                 } else {
-                    Text(clip.createdAt, format: .relative(presentation: .named))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        if model.hasRichText(id: clip.id) {
+                            Text("Formatted")
+                        }
+                        Text(clip.createdAt, format: .relative(presentation: .named))
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
                 }
             }
         }
@@ -374,7 +390,7 @@ private struct ClipRow: View {
 
     private var iconName: String {
         switch clip.kind {
-        case .text: return "doc.text"
+        case .text: return model.hasRichText(id: clip.id) ? "doc.richtext" : "doc.text"
         case .image: return "photo"
         case .files: return "doc"
         case .password: return "key"
@@ -406,6 +422,22 @@ private struct SettingsView: View {
                 )
             }
             VStack(alignment: .leading, spacing: 6) {
+                Text("Keep the window on top")
+                Picker("Keep the window on top", selection: Binding(
+                    get: { model.keepOnTop },
+                    set: { model.setKeepOnTop($0) }
+                )) {
+                    Text("No").tag(false)
+                    Text("Yes").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text("Yes keeps this window above other apps' windows.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Copy when you hover over a row")
                 Picker("Copy when you hover over a row", selection: Binding(
                     get: { model.copyOnHover },
@@ -417,6 +449,22 @@ private struct SettingsView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Text("Yes copies a row after the pointer rests on it. No keeps click to copy.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Paste text")
+                Picker("Paste text", selection: Binding(
+                    get: { model.pasteAsPlainText },
+                    set: { model.setPasteAsPlainText($0) }
+                )) {
+                    Text("As copied").tag(false)
+                    Text("Plain text").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text("As copied keeps bold, links, and other formatting. Plain text sends only the words. A row's menu can choose either.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -433,6 +481,90 @@ private struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 300)
+    }
+}
+
+private struct TextEditSheet: View {
+    @ObservedObject private var model = AppModel.shared
+    let request: TextEditRequest
+    @State private var attributed: NSAttributedString
+
+    init(request: TextEditRequest) {
+        self.request = request
+        _attributed = State(initialValue: request.initial)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Edit Text")
+                .font(.headline)
+            ClipTextEditor(attributed: $attributed)
+                .frame(height: 200)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.primary.opacity(0.15))
+                )
+            Text(request.rich
+                 ? "This copy includes formatting. Edit it here, then paste as copied or as plain text."
+                 : "This copy is plain text. Bold and other formatting you add here is kept.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel") { model.cancelTextEdit() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { model.saveTextEdit(id: request.id, attributed: attributed) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(attributed.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+}
+
+private struct ClipTextEditor: NSViewRepresentable {
+    @Binding var attributed: NSAttributedString
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = true
+        guard let textView = scroll.documentView as? NSTextView else { return scroll }
+        textView.delegate = context.coordinator
+        textView.isRichText = true
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.isEditable = true
+        textView.isSelectable = true
+        textView.usesFontPanel = true
+        textView.drawsBackground = true
+        textView.font = .systemFont(ofSize: NSFont.systemFontSize)
+        textView.textContainerInset = NSSize(width: 6, height: 6)
+        textView.textStorage?.setAttributedString(attributed)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ClipTextEditor
+
+        init(_ parent: ClipTextEditor) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            parent.attributed = NSAttributedString(attributedString: textView.attributedString())
+        }
     }
 }
 

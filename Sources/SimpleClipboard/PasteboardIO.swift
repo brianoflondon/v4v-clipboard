@@ -18,6 +18,8 @@ enum CaptureResult {
 enum PasteboardIO {
     static let maxTextCharacters = 1_000_000
     static let maxImageBytes = 20 * 1024 * 1024
+    static let maxRichTextBytes = 8 * 1024 * 1024
+    static let flatRTFD = NSPasteboard.PasteboardType("com.apple.flat-rtfd")
 
     static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
     static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
@@ -45,8 +47,7 @@ enum PasteboardIO {
 
         let png = pngData(on: pasteboard)
         if let text {
-            let rtf = pasteboard.data(forType: .rtf)
-            return .captured(.text(text, rtf: rtf, png: png))
+            return .captured(.text(text, rtf: richTextData(on: pasteboard), png: png))
         }
         if let png {
             return .captured(.image(png))
@@ -57,17 +58,17 @@ enum PasteboardIO {
         return .ignored
     }
 
-    static func write(_ clip: Clip, image: Data?, rtf: Data?) {
+    static func write(_ clip: Clip, image: Data?, rtf: Data?, plainText: Bool = false) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         switch clip.kind {
         case .text:
             let item = NSPasteboardItem()
             item.setString(clip.text ?? "", forType: .string)
-            if let rtf {
+            if !plainText, let rtf {
                 item.setData(rtf, forType: .rtf)
             }
-            if let image {
+            if !plainText, let image {
                 item.setData(image, forType: .png)
             }
             pasteboard.writeObjects([item])
@@ -91,6 +92,71 @@ enum PasteboardIO {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.writeObjects([item])
+    }
+
+    /// Keeps RTF only when the pasteboard offered formatted text.
+    /// Plain copies stay plain, so a later paste does not invent a font.
+    private static func richTextData(on pasteboard: NSPasteboard) -> Data? {
+        let types = pasteboard.types ?? []
+        let offeredFormatting = types.contains(.rtf)
+            || types.contains(.rtfd)
+            || types.contains(.html)
+            || types.contains(flatRTFD)
+        guard offeredFormatting else { return nil }
+
+        if let rtf = pasteboard.data(forType: .rtf), !rtf.isEmpty, rtf.count <= maxRichTextBytes {
+            return rtf
+        }
+        guard let attributed = attributedString(on: pasteboard), attributed.length > 0 else { return nil }
+        let range = NSRange(location: 0, length: attributed.length)
+        guard let rtf = attributed.rtf(from: range), rtf.count <= maxRichTextBytes else { return nil }
+        return rtf
+    }
+
+    private static func attributedString(on pasteboard: NSPasteboard) -> NSAttributedString? {
+        if let objects = pasteboard.readObjects(forClasses: [NSAttributedString.self], options: nil),
+           let attributed = objects.first as? NSAttributedString,
+           attributed.length > 0 {
+            return attributed
+        }
+        if let data = pasteboard.data(forType: flatRTFD),
+           let attributed = NSAttributedString(rtfd: data, documentAttributes: nil),
+           attributed.length > 0 {
+            return attributed
+        }
+        if let data = pasteboard.data(forType: .rtfd),
+           let attributed = NSAttributedString(rtfd: data, documentAttributes: nil),
+           attributed.length > 0 {
+            return attributed
+        }
+        if let data = pasteboard.data(forType: .html) {
+            return NSAttributedString(
+                html: data,
+                options: [.characterEncoding: String.Encoding.utf8.rawValue],
+                documentAttributes: nil
+            )
+        }
+        return nil
+    }
+
+    static func hasFormatting(_ text: NSAttributedString) -> Bool {
+        guard text.length > 0 else { return false }
+        var formatted = false
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, stop in
+            let styled = attributes[.link] != nil
+                || attributes[.underlineStyle] != nil
+                || attributes[.strikethroughStyle] != nil
+                || attributes[.attachment] != nil
+                || attributes[.backgroundColor] != nil
+                || attributes[.superscript] != nil
+            let traits = (attributes[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
+            let fontStyled = traits.contains(.bold) || traits.contains(.italic)
+            if styled || fontStyled {
+                formatted = true
+                stop.pointee = true
+            }
+        }
+        return formatted
     }
 
     private static func filePaths(on pasteboard: NSPasteboard) -> [String]? {
