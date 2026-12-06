@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 @main
@@ -47,14 +48,51 @@ private struct MenuHost: Scene {
 
     private var launchHost: some Scene {
         WindowGroup(id: "menu-host") {
-            EmptyView()
+            MenuHostView()
         }
         .defaultSize(width: 1, height: 1)
         .windowResizability(.contentSize)
     }
 }
 
+/// The WindowGroup window is only there so SwiftUI builds the menu bar. It records its own
+/// window so the app can hide that one window instead of every window it does not recognise
+/// (recognising nothing else also hides SwiftUI's context menus).
+final class MenuHostWindowRegistry {
+    static let shared = MenuHostWindowRegistry()
+    private var windows: [NSWindow] = []
+
+    func note(_ window: NSWindow) {
+        if !windows.contains(where: { $0 === window }) {
+            windows.append(window)
+        }
+    }
+
+    func candidates() -> [NSWindow] {
+        windows.filter { window in
+            window.alphaValue > 0.01 && window.isVisible
+        }
+    }
+}
+
+struct MenuHostView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if let window = nsView.window {
+            MenuHostWindowRegistry.shared.note(window)
+        }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let logger = Logger(subsystem: "com.bol.v4vclipboard", category: "windows")
+    private var closedStrayWindows: Set<ObjectIdentifier> = []
+    private var debugWindows: Bool { UserDefaults.standard.bool(forKey: "debugWindows") }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
     }
@@ -82,8 +120,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The WindowGroup exists so SwiftUI installs the menu bar. The clipboard window is separate.
+    /// Only that host window is closed; context menus, sheets, and system panels are left alone.
     private func closeStrayWindows() {
-        for window in NSApp.windows where isStray(window) {
+        if debugWindows {
+            for window in NSApp.windows {
+                let size = window.frame.size
+                logger.debug("[scan] \(window.className, privacy: .public) visible=\(window.isVisible) alpha=\(window.alphaValue) w=\(Int(size.width)) h=\(Int(size.height))")
+            }
+        }
+        for window in MenuHostWindowRegistry.shared.candidates() where isStray(window) {
+            let id = ObjectIdentifier(window)
+            if !closedStrayWindows.contains(id) {
+                logger.info("[stray] closing \(window.className, privacy: .public) \"\(window.title, privacy: .public)\"")
+                closedStrayWindows.insert(id)
+            }
             window.isExcludedFromWindowsMenu = true
             window.collectionBehavior = [.ignoresCycle, .transient]
             window.alphaValue = 0

@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 @MainActor
@@ -26,6 +27,7 @@ final class ClipboardPanel: NSWindow {
 final class PanelController: NSObject, NSWindowDelegate {
     let panel: ClipboardPanel
     private let autosaveName = "v4v-clipboard.v1"
+    private let logger = Logger(subsystem: "com.bol.v4vclipboard", category: "window")
 
     override init() {
         panel = ClipboardPanel(
@@ -45,14 +47,25 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.minSize = NSSize(width: 260, height: 240)
         panel.maxSize = NSSize(width: 860, height: 1400)
         panel.delegate = self
+        panel.onCancel = { [weak self] in
+            self?.logger.info("cancelOperation on the clipboard window, hiding it")
+            self?.hide()
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                     NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification,
+                     NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowEvent(_:)),
+                name: name,
+                object: panel
+            )
+        }
         let host = NSHostingController(rootView: ClipboardWindowView())
         // The stack view is flexible. Don't let SwiftUI resize the panel to its ideal height.
         host.sizingOptions = []
         panel.contentViewController = host
         host.view.autoresizingMask = [.width, .height]
-        panel.onCancel = { [weak self] in
-            self?.hide()
-        }
         restoreFrame()
         panel.setFrameAutosaveName(autosaveName)
     }
@@ -75,6 +88,12 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func windowEvent(_ notification: Notification) {
+        let window = notification.object as? NSWindow
+        let frame = window?.frame
+        logger.info("[window] \(notification.name.rawValue, privacy: .public) visible=\(window?.isVisible ?? false) x=\(Int(frame?.origin.x ?? 0)) y=\(Int(frame?.origin.y ?? 0)) w=\(Int(frame?.size.width ?? 0)) h=\(Int(frame?.size.height ?? 0))")
+    }
+
     func show() {
         if panel.isMiniaturized {
             panel.deminiaturize(nil)
@@ -82,11 +101,14 @@ final class PanelController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         AppModel.shared.windowVisible = true
+        let shownFrame = panel.frame
+        logger.info("[panel] shown x=\(Int(shownFrame.origin.x)) y=\(Int(shownFrame.origin.y)) w=\(Int(shownFrame.size.width)) h=\(Int(shownFrame.size.height))")
     }
 
     func hide() {
         panel.orderOut(nil)
         AppModel.shared.windowVisible = false
+        logger.info("[panel] hidden")
     }
 
     func makeKeyForEditing() {
