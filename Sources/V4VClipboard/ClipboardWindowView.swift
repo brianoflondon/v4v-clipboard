@@ -79,7 +79,7 @@ struct ClipboardWindowView: View {
             Text(model.hotkeyProblem ?? "Control-0 through Control-9 are not active yet.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Turn on v4v-clipboard in Input Monitoring. If it is already on, turn it off and on again, then click the button below.")
+            Text("Turn on V4V Clipboard in Input Monitoring. If it is already on, turn it off and on again, then click the button below.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -182,7 +182,7 @@ struct ClipboardWindowView: View {
                         get: { model.openAtLogin },
                         set: { model.setOpenAtLogin($0) }
                     ))
-                    Button("Quit v4v-clipboard") {
+                    Button("Quit V4V Clipboard") {
                         NSApp.terminate(nil)
                     }
                 } label: {

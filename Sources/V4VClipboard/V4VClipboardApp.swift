@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct SimpleClipboardApp: App {
+struct V4VClipboardApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @ObservedObject private var model = AppModel.shared
 

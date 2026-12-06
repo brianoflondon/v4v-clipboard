@@ -350,7 +350,7 @@ final class AppModel: ObservableObject {
         let state = SMAppService.mainApp.status
         openAtLogin = state == .enabled
         if enabled && state == .requiresApproval {
-            setStatus("Approve v4v-clipboard in System Settings, General, Login Items.")
+            setStatus("Approve V4V Clipboard in System Settings, General, Login Items.")
         }
     }
 

@@ -22,7 +22,7 @@ final class HotkeyCenter {
     private var tap: CFMachPort?
     private var tapSource: CFRunLoopSource?
     private var lastFire = (id: UInt32.max, time: 0.0)
-    private let signature: OSType = 0x5343_6C70 // 'SClp'
+    private let signature: OSType = 0x5634_5663 // 'V4Vc'
     private let logger = Logger(subsystem: "com.bol.v4vclipboard", category: "hotkeys")
 
     /// Installs the shortcut listener. Safe to call again after a permission change.
@@ -108,7 +108,7 @@ final class HotkeyCenter {
             return (true, "Registered \(hotKeys.count) shortcut keys.")
         }
         let joined = failures.prefix(6).joined(separator: ", ")
-        return (false, "macOS refused the shortcuts (\(joined)). Allow v4v-clipboard under Privacy & Security → Input Monitoring.")
+        return (false, "macOS refused the shortcuts (\(joined)). Allow V4V Clipboard under Privacy & Security → Input Monitoring.")
     }
 
     private func installEventTap() -> Bool {

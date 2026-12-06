@@ -24,7 +24,7 @@ final class KeychainPasswords {
         ]
         let values: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrLabel as String: "v4v-clipboard: \(label)",
+            kSecAttrLabel as String: "V4V Clipboard: \(label)",
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked
         ]
         let existing = SecItemCopyMatching(query as CFDictionary, nil)

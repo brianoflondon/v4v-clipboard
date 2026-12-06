@@ -1,8 +1,8 @@
-# v4v-clipboard
+# V4V Clipboard
 
 A clipboard manager for macOS. It keeps a stack of copies, puts nine of them on numbered slots, and can store passwords in the Keychain.
 
-It is a normal app: it has a Dock icon, it appears in the app switcher, and its menus are at the top of the screen. Control-0 shows and hides the window. Control-1 through Control-9 copy those slots. The same shortcuts work from the numeric keypad. Closing the window hides it. Quit is in the v4v-clipboard menu.
+It is a normal app: it has a Dock icon, it appears in the app switcher, and its menus are at the top of the screen. Control-0 shows and hides the window. Control-1 through Control-9 copy those slots. The same shortcuts work from the numeric keypad. Closing the window hides it. Quit is in the V4V Clipboard menu.
 
 ## What it does
 
@@ -12,7 +12,7 @@ It is a normal app: it has a Dock icon, it appears in the app switcher, and its 
 - Passwords show a label and bullets. The secret stays in the Keychain, not in the history file. Hold the eye to reveal it. A copied password leaves the clipboard after 45 seconds.
 - The gear opens settings: window opacity, keep on top, and copy-on-hover. Keep on top and copy-on-hover start off.
 - Drag any edge or corner to resize the window. Drag the title bar to move it. The size and position are remembered.
-- Open at Login is in the v4v-clipboard menu and in the ••• menu.
+- Open at Login is in the V4V Clipboard menu and in the ••• menu.
 
 ## Requirements
 
@@ -34,19 +34,13 @@ To build for an older Intel Mac from this machine, give the script a target trip
 TRIPLE=x86_64-apple-macosx13.0 ./scripts/build-app.sh
 ```
 
-To build for an older Intel Mac from this machine, give the script a target triple. It writes `build/v4v-clipboard-intel.app`:
-
-```sh
-TRIPLE=x86_64-apple-macosx13.0 ./scripts/build-app.sh
-```
-
 ```sh
 swift test
 ```
 
 ## If the shortcuts do not register
 
-Allow v4v-clipboard under Privacy & Security → Input Monitoring, then use the button in the window. Carbon hotkeys normally register without that permission. The permission is only needed when macOS refuses those hotkeys.
+Allow V4V Clipboard under Privacy & Security → Input Monitoring, then use the button in the window. Carbon hotkeys normally register without that permission. The permission is only needed when macOS refuses those hotkeys.
 
 ## Where your data lives
 

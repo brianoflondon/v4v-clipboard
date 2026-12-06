@@ -14,15 +14,15 @@ if [[ -n "$TRIPLE" ]]; then
 fi
 
 swift build "${BUILD_ARGS[@]}"
-BIN="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/SimpleClipboard"
+BIN="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/V4VClipboard"
 APP="build/$APP_NAME.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/v4v-clipboard"
+cp "$BIN" "$APP/Contents/MacOS/V4VClipboard"
 cp "AppBundle/Info.plist" "$APP/Contents/Info.plist"
 cp "AppBundle/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-chmod +x "$APP/Contents/MacOS/v4v-clipboard"
+chmod +x "$APP/Contents/MacOS/V4VClipboard"
 codesign --force --sign - --identifier "com.bol.v4vclipboard" "$APP"
 # Launchpad was listing this build copy beside the installed app.
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

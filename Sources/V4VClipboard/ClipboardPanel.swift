@@ -35,7 +35,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             defer: false
         )
         super.init()
-        panel.title = "v4v-clipboard"
+        panel.title = "V4V Clipboard"
         panel.level = .normal
         panel.collectionBehavior = [.managed, .participatesInCycle]
         panel.isMovableByWindowBackground = false
