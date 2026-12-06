@@ -2,9 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/SimpleClipboard"
-APP="build/v4v-clipboard.app"
+# Optional cross-compile, e.g. TRIPLE=x86_64-apple-macosx13.0 ./scripts/build-app.sh
+TRIPLE="${TRIPLE:-}"
+BUILD_ARGS=(-c release)
+APP_NAME="v4v-clipboard"
+if [[ -n "$TRIPLE" ]]; then
+  BUILD_ARGS+=(--triple "$TRIPLE")
+  if [[ "$TRIPLE" == *x86_64* ]]; then
+    APP_NAME="v4v-clipboard-intel"
+  fi
+fi
+
+swift build "${BUILD_ARGS[@]}"
+BIN="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/SimpleClipboard"
+APP="build/$APP_NAME.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

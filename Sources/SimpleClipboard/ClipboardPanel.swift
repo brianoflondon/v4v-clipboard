@@ -79,7 +79,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         if panel.isMiniaturized {
             panel.deminiaturize(nil)
         }
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         AppModel.shared.windowVisible = true
     }
@@ -91,7 +91,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func makeKeyForEditing() {
         show()
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         panel.makeKey()
     }
 

@@ -16,7 +16,7 @@ It is a normal app: it has a Dock icon, it appears in the app switcher, and its 
 
 ## Requirements
 
-- macOS 14 or later
+- macOS 13 or later
 - Xcode, or another install that provides Swift 6 tools
 
 ## Build
@@ -27,6 +27,12 @@ open "build/v4v-clipboard.app"
 ```
 
 The script builds a release binary, wraps it as `build/v4v-clipboard.app`, and ad-hoc signs it for this Mac. Move that app to `~/Applications` if you want it to stay after the next build. The build copy is unregistered from Launchpad so it does not appear twice.
+
+To build for an older Intel Mac from this machine, give the script a target triple. It writes `build/v4v-clipboard-intel.app`:
+
+```sh
+TRIPLE=x86_64-apple-macosx13.0 ./scripts/build-app.sh
+```
 
 To build for an older Intel Mac from this machine, give the script a target triple. It writes `build/v4v-clipboard-intel.app`:
 
